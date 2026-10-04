@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MQTT Monitor Dashboard</title>
+<style>
+:root{
+  --bg:#0a0d0e; --panel:#10161a; --panel-2:#141c20; --border:#223038;
+  --amber:#ffb020; --amber-dim:#8a5c14; --teal:#2dd4bf; --teal-dim:#1c6f66;
+  --text:#dfe8ea; --text-dim:#7d939b; --danger:#ff5d5d; --ok:#3ddc84;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Consolas','SF Mono',ui-monospace,monospace;
+  background-image:
+    linear-gradient(rgba(45,212,191,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45,212,191,0.035) 1px, transparent 1px);
+  background-size:26px 26px;}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:14px 22px;
+  border-bottom:1px solid var(--border);background:linear-gradient(180deg,#0d1315,#0a0d0e);}
+header h1{font-size:16px;letter-spacing:2px;text-transform:uppercase;margin:0;color:var(--amber);font-weight:600;}
+header h1 small{color:var(--text-dim);font-weight:400;letter-spacing:1px;margin-left:10px;font-size:11px;}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--border);
+  border-radius:2px;font-size:11px;letter-spacing:1px;text-transform:uppercase;background:var(--panel);}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text-dim);}
+.dot.running{background:var(--ok);box-shadow:0 0 6px var(--ok);}
+.dot.error,.dot.offline{background:var(--danger);box-shadow:0 0 6px var(--danger);}
+.dot.starting,.dot.stopped{background:var(--amber);box-shadow:0 0 6px var(--amber);}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+button{background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+  padding:7px 12px;font-size:11px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;border-radius:2px;
+  font-family:inherit;transition:border-color .15s,color .15s;}
+button:hover{border-color:var(--teal);color:var(--teal);}
+button.primary{border-color:var(--amber-dim);color:var(--amber);}
+button.primary:hover{border-color:var(--amber);}
+button.danger:hover{border-color:var(--danger);color:var(--danger);}
+main{padding:18px 22px;display:flex;flex-direction:column;gap:16px;max-width:1400px;margin:0 auto;}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+.stat{background:var(--panel);border:1px solid var(--border);padding:10px 14px;border-radius:2px;min-width:0;}
+.stat .label{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);}
+.stat .value{font-size:20px;color:var(--teal);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:3px;overflow:hidden;}
+.panel-head{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;
+  border-bottom:1px solid var(--border);background:var(--panel-2);}
+.panel-head h2{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;margin:0;color:var(--text-dim);}
+#graph-wrap{position:relative;}
+#graph{display:block;width:100%;height:440px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{text-align:left;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;font-size:10px;
+  padding:8px 12px;border-bottom:1px solid var(--border);}
+td{padding:6px 12px;border-bottom:1px solid rgba(34,48,56,0.5);color:var(--text);word-break:break-all;}
+tr:hover td{background:rgba(45,212,191,0.05);}
+tr.idle td{opacity:.45;}
+.tag{display:inline-block;padding:1px 6px;border-radius:2px;font-size:10px;letter-spacing:0.5px;text-transform:uppercase;}
+.tag.message{background:rgba(255,176,32,0.15);color:var(--amber);}
+.tag.connect{background:rgba(61,220,132,0.15);color:var(--ok);}
+.tag.disconnect{background:rgba(255,93,93,0.15);color:var(--danger);}
+.tag.subscribe,.tag.unsubscribe{background:rgba(45,212,191,0.15);color:var(--teal);}
+.mono-dim{color:var(--text-dim);}
+.log-scroll{max-height:340px;overflow-y:auto;}
+.cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;padding:16px;}
+.cfg-grid h3{grid-column:1/-1;margin:6px 0 0;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--amber);font-weight:500;}
+.cfg-grid label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--text-dim);
+  text-transform:uppercase;letter-spacing:1px;}
+.cfg-grid input[type=text],.cfg-grid input[type=number],.cfg-grid input[type=password]{
+  background:var(--bg);border:1px solid var(--border);color:var(--text);padding:7px 9px;border-radius:2px;
+  font-family:inherit;font-size:13px;}
+.cfg-grid input:disabled{opacity:.4;}
+.cfg-grid .row-full{grid-column:1/-1;display:flex;gap:12px;align-items:center;justify-content:flex-end;padding-top:6px;flex-wrap:wrap;}
+.checkbox-row{flex-direction:row !important;align-items:center;gap:8px !important;}
+.empty{padding:22px;text-align:center;color:var(--text-dim);font-size:12px;}
+.offline-banner{display:none;background:rgba(255,93,93,0.12);border:1px solid var(--danger);color:var(--danger);
+  padding:10px 16px;font-size:12px;letter-spacing:1px;border-radius:2px;}
+footer{text-align:center;color:var(--text-dim);font-size:11px;padding:20px;letter-spacing:1px;}
+@media (max-width:900px){
+  .stats{grid-template-columns:repeat(2,1fr);}
+  .grid2,.cfg-grid{grid-template-columns:1fr;}
+  main,header{padding-left:16px;padding-right:16px;}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>MQTT Monitor Dashboard <small>v__VERSION__ · RP2350</small></h1>
+  <div class="toolbar">
+    <span class="badge"><span class="dot" id="status-dot"></span><span id="status-text">-</span></span>
+    <span class="badge" id="bind-badge">-</span>
+    <button id="btn-config">Konfiguration</button>
+    <button id="btn-clear">Log leeren</button>
+  </div>
+</header>
+<main>
+
+  <div class="offline-banner" id="offline">Keine Verbindung zum Board – neuer Versuch läuft …</div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Broker</div><div class="value" id="stat-bind">-</div></div>
+    <div class="stat"><div class="label">Laufzeit</div><div class="value" id="stat-uptime">-</div></div>
+    <div class="stat"><div class="label">Clients</div><div class="value" id="stat-clients">0</div></div>
+    <div class="stat"><div class="label">Topics</div><div class="value" id="stat-topics">0</div></div>
+    <div class="stat"><div class="label">Nachrichten/5s</div><div class="value" id="stat-rate">0</div></div>
+  </div>
+
+  <div class="panel" id="cfg-panel" style="display:none;">
+    <div class="panel-head"><h2>Konfiguration</h2></div>
+    <div class="cfg-grid">
+      <h3>Netzwerk</h3>
+      <label class="checkbox-row"><input type="checkbox" id="cfg-dhcp" style="width:auto;"> IP-Adresse per DHCP beziehen</label>
+      <span class="mono-dim" style="font-size:11px;align-self:center;">Statische Werte dienen bei DHCP als Fallback-Adresse.</span>
+      <label>IP-Adresse <input type="text" id="cfg-ip"></label>
+      <label>Subnetzmaske <input type="text" id="cfg-mask"></label>
+      <label>Gateway <input type="text" id="cfg-gw"></label>
+      <label>DNS <input type="text" id="cfg-dns"></label>
+      <label>Web Port <input type="number" id="cfg-web-port"></label>
+      <label>MQTT Port <input type="number" id="cfg-mqtt-port"></label>
+      <h3>Broker</h3>
+      <label class="checkbox-row"><input type="checkbox" id="cfg-anon" style="width:auto;"> Anonyme Verbindungen erlauben</label>
+      <label>Client-Timeout (s) <input type="number" id="cfg-timeout"></label>
+      <label>Benutzername <input type="text" id="cfg-user"></label>
+      <label>Passwort <input type="password" id="cfg-pass"></label>
+      <label>Log-Einträge (10–300) <input type="number" id="cfg-maxlog"></label>
+      <div class="row-full">
+        <span class="mono-dim" id="cfg-hint" style="font-size:11px;">MQTT-Port/Zugangsdaten starten den Broker neu, Netzwerk/Web-Port starten das Board neu.</span>
+        <button class="danger" id="cfg-reboot">Neustart</button>
+        <button class="primary" id="cfg-save">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="graph-wrap">
+    <div class="panel-head"><h2>MQTT-Diagramm — Live-Knotengraph</h2>
+      <span class="mono-dim" style="font-size:11px;">Broker · Clients · Topics</span></div>
+    <canvas id="graph"></canvas>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="panel-head"><h2>Clients</h2></div>
+      <div class="log-scroll">
+        <table><thead><tr><th>ID</th><th>Adresse</th><th>Subs</th><th>Msgs</th><th>Seit</th></tr></thead>
+        <tbody id="tbl-clients"></tbody></table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Topics</h2></div>
+      <div class="log-scroll">
+        <table><thead><tr><th>Topic</th><th>Letzter Wert</th><th>QoS</th><th>Anzahl</th></tr></thead>
+        <tbody id="tbl-topics"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Paket-Log</h2></div>
+    <div class="log-scroll">
+      <table><thead><tr><th>Zeit</th><th>Typ</th><th>Client</th><th>Topic</th><th>Payload</th><th>QoS</th></tr></thead>
+      <tbody id="tbl-log"></tbody></table>
+    </div>
+  </div>
+
+</main>
+<footer id="footer">MQTT-Monitor-Dashboard-RP2350 · v__VERSION__ · Seengreat RP2350-MINI(ETH)</footer>
+
+<script>
+const canvas = document.getElementById('graph');
+const ctx = canvas.getContext('2d');
+let latestData = null;
+let localFlashes = []; // {client, topic, seenAt}
+let seenFlashKeys = new Set();
+let timeOffset = 0;    // Board hat keine Uhr: Zeiten relativ zum Board-Start -> Browserzeit
+let logSeq = 0, logEpoch = null, logEntries = [];
+let failCount = 0;
+const LOG_VIEW_MAX = 200;
+
+function resizeCanvas(){
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = 440 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '440px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+function fmtTime(ts){
+  if(ts===null||ts===undefined) return '-';
+  const d = new Date((ts + timeOffset)*1000);
+  return d.toLocaleTimeString('de-DE', {hour12:false});
+}
+function fmtUptime(sec){
+  sec = Math.floor(sec||0);
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function esc(s){
+  if(s===null||s===undefined) return '';
+  return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function hostPort(ip, port){ return port==80 ? ip : ip+':'+port; }
+
+async function poll(){
+  try{
+    const res = await fetch('/api/state?since='+logSeq, {cache:'no-store'});
+    const data = await res.json();
+    document.getElementById('offline').style.display='none';
+    failCount = 0;
+    applyData(data);
+  }catch(e){
+    // nur zwei Web-Sockets auf dem W5500: einzelne abgewiesene Anfragen ignorieren
+    if(++failCount < 3){ setTimeout(poll, 300); return; }
+    document.getElementById('offline').style.display='block';
+    document.getElementById('status-text').textContent = 'OFFLINE';
+    document.getElementById('status-dot').className = 'dot offline';
+  }
+  setTimeout(poll, 800);
+}
+
+function applyData(data){
+  latestData = data;
+  timeOffset = Date.now()/1000 - data.now;
+
+  document.getElementById('status-text').textContent = data.status.toUpperCase() + (data.error ? ' – '+data.error : '');
+  document.getElementById('status-dot').className = 'dot ' + data.status;
+  document.getElementById('bind-badge').textContent = data.mqtt_host + ':' + data.mqtt_port;
+  document.getElementById('stat-bind').textContent = data.mqtt_host + ':' + data.mqtt_port;
+  document.getElementById('stat-uptime').textContent = fmtUptime(data.uptime);
+  document.getElementById('stat-clients').textContent = data.clients.length + '/' + data.max_clients;
+  document.getElementById('stat-topics').textContent = data.topics.length;
+  document.getElementById('stat-rate').textContent = data.rate5s;
+  document.getElementById('footer').textContent =
+    'MQTT-Monitor-Dashboard-RP2350 · v' + data.version + ' · ' + data.board + ' · MAC ' + data.mac +
+    ' · ' + (data.dhcp ? 'DHCP' : (data.dhcp_fallback ? 'Fallback-IP (DHCP fehlgeschlagen)' : 'statische IP')) +
+    ' · Retained: ' + data.retained + ' · Nachrichten gesamt: ' + data.msgs_total;
+
+  // neue Flashes uebernehmen
+  const now = performance.now();
+  for(const f of data.flashes){
+    const key = f.client+'|'+f.topic+'|'+f.ts;
+    if(!seenFlashKeys.has(key)){
+      seenFlashKeys.add(key);
+      localFlashes.push({client:f.client, topic:f.topic, seenAt:now});
+    }
+  }
+  if(seenFlashKeys.size > 4000){ seenFlashKeys = new Set(Array.from(seenFlashKeys).slice(-1000)); }
+
+  // Paket-Log inkrementell (nur neue Eintraege werden uebertragen)
+  if(data.log_epoch !== logEpoch){ logEpoch = data.log_epoch; logEntries = []; }
+  if(data.log.length){ logEntries = data.log.concat(logEntries).slice(0, LOG_VIEW_MAX); }
+  logSeq = data.log_seq;
+
+  renderClients(data.clients);
+  renderTopics(data.topics);
+  renderLog(logEntries);
+}
+
+function renderClients(clients){
+  const tbody = document.getElementById('tbl-clients');
+  if(clients.length===0){ tbody.innerHTML = '<tr><td colspan="5" class="empty">Keine Clients verbunden</td></tr>'; return; }
+  tbody.innerHTML = clients.map(c => `
+    <tr class="${c.idle?'idle':''}" title="Keepalive ${c.keepalive}s${c.idle?' · inaktiv':''}">
+      <td>${esc(c.id)}</td>
+      <td class="mono-dim">${esc(c.address)}</td>
+      <td>${c.subs.length}</td>
+      <td>${c.msg_count}</td>
+      <td class="mono-dim">${fmtTime(c.connected_at)}</td>
+    </tr>`).join('');
+}
+
+function renderTopics(topics){
+  const tbody = document.getElementById('tbl-topics');
+  if(topics.length===0){ tbody.innerHTML = '<tr><td colspan="4" class="empty">Noch keine Topics gesehen</td></tr>'; return; }
+  tbody.innerHTML = topics.map(t => `
+    <tr>
+      <td>${esc(t.name)}</td>
+      <td class="mono-dim">${esc(t.last_payload)}</td>
+      <td>${t.last_qos ?? '-'}</td>
+      <td>${t.count}</td>
+    </tr>`).join('');
+}
+
+function renderLog(entries){
+  const tbody = document.getElementById('tbl-log');
+  if(entries.length===0){ tbody.innerHTML = '<tr><td colspan="6" class="empty">Noch keine Pakete</td></tr>'; return; }
+  tbody.innerHTML = entries.map(e => `
+    <tr>
+      <td class="mono-dim">${fmtTime(e.ts)}</td>
+      <td><span class="tag ${e.type}">${e.type}</span></td>
+      <td>${esc(e.client)}</td>
+      <td>${esc(e.topic)||''}</td>
+      <td class="mono-dim">${esc(e.payload)||''}</td>
+      <td>${e.qos ?? ''}</td>
+    </tr>`).join('');
+}
+
+// ---- Graph-Rendering ----
+function draw(){
+  requestAnimationFrame(draw);
+  if(!latestData) return;
+  const rect = canvas.getBoundingClientRect();
+  const w = rect.width, h = 440;
+  ctx.clearRect(0,0,w,h);
+
+  const cx = w/2, cy = h/2;
+  const clients = latestData.clients;
+  const topics = latestData.topics;
+  const rClient = Math.min(w,h)*0.28;
+  const rTopic = Math.min(w,h)*0.46;
+
+  const clientPos = {};
+  clients.forEach((c,i)=>{
+    const a = (i/Math.max(clients.length,1))*Math.PI*2 - Math.PI/2;
+    clientPos[c.id] = {x: cx+Math.cos(a)*rClient, y: cy+Math.sin(a)*rClient, angle:a};
+  });
+  const topicPos = {};
+  topics.forEach((t,i)=>{
+    const a = (i/Math.max(topics.length,1))*Math.PI*2 - Math.PI/2 + 0.15;
+    topicPos[t.name] = {x: cx+Math.cos(a)*rTopic, y: cy+Math.sin(a)*rTopic};
+  });
+
+  const now = performance.now();
+  localFlashes = localFlashes.filter(f => now-f.seenAt < 900);
+  const flashMap = {}; // "client|topic" -> age 0..1 (1=fresh)
+  for(const f of localFlashes){
+    const age = 1 - (now-f.seenAt)/900;
+    const key = f.client+'|'+f.topic;
+    flashMap[key] = Math.max(flashMap[key]||0, age);
+  }
+
+  // Kanten: Client <-> Broker
+  ctx.lineWidth = 1;
+  clients.forEach(c=>{
+    const p = clientPos[c.id];
+    ctx.strokeStyle = 'rgba(45,212,191,0.25)';
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(p.x,p.y); ctx.stroke();
+  });
+
+  // Kanten: Client <-> Topic (subscribe = teal, publish-flash = amber)
+  topics.forEach(t=>{
+    const tp = topicPos[t.name];
+    const related = new Set([...(t.subscribers||[]), ...(t.publishers||[])]);
+    related.forEach(cid=>{
+      const cp = clientPos[cid];
+      if(!cp) return;
+      const key = cid+'|'+t.name;
+      const flash = flashMap[key]||0;
+      ctx.strokeStyle = flash>0 ? `rgba(255,176,32,${0.35+0.6*flash})` : 'rgba(45,212,191,0.15)';
+      ctx.lineWidth = flash>0 ? 1.5+2.5*flash : 1;
+      ctx.beginPath(); ctx.moveTo(cp.x,cp.y); ctx.lineTo(tp.x,tp.y); ctx.stroke();
+    });
+  });
+
+  // Broker-Knoten
+  ctx.beginPath(); ctx.arc(cx,cy,26,0,Math.PI*2);
+  ctx.fillStyle = latestData.status==='running' ? 'rgba(255,176,32,0.18)' : 'rgba(255,93,93,0.15)';
+  ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = latestData.status==='running' ? '#ffb020' : '#ff5d5d'; ctx.stroke();
+  ctx.fillStyle = '#ffb020'; ctx.font = '10px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('BROKER', cx, cy);
+
+  // Client-Knoten
+  clients.forEach(c=>{
+    const p = clientPos[c.id];
+    let flash = 0;
+    Object.keys(flashMap).forEach(k=>{ if(k.startsWith(c.id+'|')) flash = Math.max(flash, flashMap[k]); });
+    const r = 12 + 4*flash;
+    ctx.globalAlpha = c.idle ? 0.45 : 1;
+    ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2);
+    ctx.fillStyle = flash>0 ? `rgba(255,176,32,${0.3+0.4*flash})` : 'rgba(45,212,191,0.15)';
+    ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = flash>0 ? '#ffb020' : '#2dd4bf'; ctx.stroke();
+    ctx.fillStyle = '#dfe8ea'; ctx.font='9px monospace'; ctx.textAlign='center'; ctx.textBaseline='top';
+    const label = c.id.length>14 ? c.id.slice(0,12)+'…' : c.id;
+    ctx.fillText(label, p.x, p.y+r+3);
+    ctx.globalAlpha = 1;
+  });
+
+  // Topic-Knoten
+  topics.forEach(t=>{
+    const p = topicPos[t.name];
+    let flash = 0;
+    Object.keys(flashMap).forEach(k=>{ if(k.endsWith('|'+t.name)) flash = Math.max(flash, flashMap[k]); });
+    const r = 6 + Math.min(10, Math.log2((t.count||1)+1)) + 3*flash;
+    ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2);
+    ctx.fillStyle = flash>0 ? `rgba(255,176,32,${0.35+0.5*flash})` : 'rgba(255,255,255,0.06)';
+    ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = flash>0 ? '#ffb020' : '#5a6f77'; ctx.stroke();
+    ctx.fillStyle = '#8fa3aa'; ctx.font='9px monospace'; ctx.textAlign='center'; ctx.textBaseline='top';
+    const label = t.name.length>18 ? t.name.slice(0,16)+'…' : t.name;
+    ctx.fillText(label, p.x, p.y+r+3);
+  });
+}
+
+// ---- Konfigurationspanel ----
+const cfgPanel = document.getElementById('cfg-panel');
+const $ = id => document.getElementById(id);
+function syncDhcpFields(){
+  // statische Felder bleiben editierbar (Fallback-Adresse), werden aber optisch zurueckgenommen
+  const dim = $('cfg-dhcp').checked;
+  ['cfg-ip','cfg-mask','cfg-gw','cfg-dns'].forEach(id=>{ $(id).style.opacity = dim ? 0.6 : 1; });
+}
+$('cfg-dhcp').addEventListener('change', syncDhcpFields);
+
+$('btn-config').addEventListener('click', async ()=>{
+  if(cfgPanel.style.display==='none'){
+    const res = await fetch('/api/config'); const cfg = await res.json();
+    $('cfg-dhcp').checked = !!cfg.use_dhcp;
+    $('cfg-ip').value = cfg.ip; $('cfg-mask').value = cfg.netmask;
+    $('cfg-gw').value = cfg.gateway; $('cfg-dns').value = cfg.dns;
+    $('cfg-mqtt-port').value = cfg.mqtt_port;
+    $('cfg-web-port').value = cfg.web_port;
+    $('cfg-anon').checked = !!cfg.allow_anonymous;
+    $('cfg-timeout').value = cfg.client_timeout_seconds;
+    $('cfg-user').value = cfg.username||'';
+    $('cfg-pass').value = cfg.password||'';
+    $('cfg-maxlog').value = cfg.max_log_entries;
+    syncDhcpFields();
+    cfgPanel.style.display = 'block';
+  } else {
+    cfgPanel.style.display = 'none';
+  }
+});
+
+$('cfg-save').addEventListener('click', async ()=>{
+  const body = {
+    use_dhcp: $('cfg-dhcp').checked,
+    ip: $('cfg-ip').value.trim(),
+    netmask: $('cfg-mask').value.trim(),
+    gateway: $('cfg-gw').value.trim(),
+    dns: $('cfg-dns').value.trim(),
+    mqtt_port: parseInt($('cfg-mqtt-port').value,10),
+    web_port: parseInt($('cfg-web-port').value,10),
+    allow_anonymous: $('cfg-anon').checked,
+    client_timeout_seconds: parseInt($('cfg-timeout').value,10),
+    max_log_entries: parseInt($('cfg-maxlog').value,10),
+    username: $('cfg-user').value,
+    password: $('cfg-pass').value,
+  };
+  let out;
+  try{
+    const res = await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    out = await res.json();
+  }catch(e){ alert('Speichern fehlgeschlagen: keine Verbindung zum Board.'); return; }
+  if(!out.ok){ alert('Nicht gespeichert: ' + out.error); return; }
+  if(out.saved === false){ alert('Achtung: Die Einstellungen konnten nicht dauerhaft im Flash gespeichert werden.'); }
+  if(out.reboot){
+    const host = body.use_dhcp ? location.hostname : body.ip;
+    const target = 'http://' + hostPort(host, body.web_port) + '/';
+    const hint = body.use_dhcp ? '\nBei DHCP kann sich die Adresse ändern – sie steht in der Geräteliste des Routers (Name MQTTMON-…) bzw. wird über USB-Seriell ausgegeben.' : '';
+    alert('Gespeichert. Das Board startet neu.\nNeue Adresse: ' + target + hint);
+    setTimeout(()=>{ location.href = target; }, 5000);
+  } else {
+    alert(out.restarted ? 'Gespeichert. Broker wird neu gestartet.' : 'Gespeichert.');
+  }
+});
+
+$('cfg-reboot').addEventListener('click', async ()=>{
+  if(!confirm('Board jetzt neu starten? Alle MQTT-Verbindungen werden getrennt.')) return;
+  try{ await fetch('/api/reboot', {method:'POST'}); }catch(e){}
+});
+
+$('btn-clear').addEventListener('click', async ()=>{
+  await fetch('/api/clear', {method:'POST'});
+});
+
+resizeCanvas();
+poll();
+draw();
+</script>
+</body>
+</html>

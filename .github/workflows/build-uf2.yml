@@ -1,0 +1,58 @@
+name: Firmware bauen (UF2)
+
+# Baut bei jedem Push (und manuell) die UF2-Datei fuer das Seengreat RP2350-MINI(ETH)
+# und laedt sie als Build-Artefakt hoch. Bei einem v*-Tag wird sie zusaetzlich an ein
+# GitHub-Release angehaengt.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Werkzeuge installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib cmake ninja-build build-essential
+
+      - name: Pico SDK 2.1.1 holen
+        run: |
+          git clone --depth 1 -b 2.1.1 https://github.com/raspberrypi/pico-sdk.git $HOME/pico-sdk
+          git -C $HOME/pico-sdk submodule update --init --depth 1 lib/tinyusb
+
+      - name: PC-Simulation bauen und testen
+        run: |
+          pip install --break-system-packages paho-mqtt requests
+          ./test/build_host.sh
+          python3 test/test_broker.py
+
+      - name: Firmware bauen
+        run: |
+          cmake -S . -B build -G Ninja -DPICO_SDK_PATH=$HOME/pico-sdk
+          cmake --build build
+          mkdir -p dist
+          VERSION=$(grep -oP 'set\(FW_VERSION "\K[^"]+' CMakeLists.txt)
+          cp build/mqtt_monitor.uf2 dist/MQTT-Monitor-Dashboard-RP2350-v${VERSION}.uf2
+          ls -la dist
+
+      - name: Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: MQTT-Monitor-Dashboard-RP2350-uf2
+          path: dist/*.uf2
+          retention-days: 5
+
+      - name: Release erstellen (nur bei v*-Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.uf2
