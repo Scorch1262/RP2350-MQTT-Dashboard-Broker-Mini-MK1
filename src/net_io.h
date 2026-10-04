@@ -22,6 +22,12 @@ typedef enum {
 } nio_state_t;
 
 uint64_t    now_ms(void);
+/* vergangene Zeit seit t; robust, falls t neuer ist als ein zuvor gelesenes "now" */
+static inline uint64_t ms_since(uint64_t t)
+{
+    uint64_t n = now_ms();
+    return n > t ? n - t : 0;
+}
 void        nio_idle(void);                      /* Watchdog fuettern etc. */
 
 nio_state_t nio_status(uint8_t sn);

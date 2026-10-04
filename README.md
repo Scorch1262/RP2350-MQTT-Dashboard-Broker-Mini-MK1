@@ -7,13 +7,15 @@ Das Board stellt selbst einen **MQTT-Broker** im lokalen Netzwerk bereit und lie
 die gewohnte Weboberfläche mit dem **Live-Knotengraph („MQTT-Diagramm“)**,
 der Client-/Topic-Tabelle und dem Paket-Log direkt aus – ohne PC, ohne Python.
 
-Aktuelle Version: **v1.0.0**
+![Dashboard](docs/dashboard.png)
+
+Aktuelle Version: **v1.0.1**
 
 ## Schnellstart
 
 1. **BOOT**-Taste gedrückt halten, Board per USB-C anstecken (oder bei angestecktem
    Board BOOT halten und kurz **RUN** drücken) → es erscheint ein Laufwerk `RP2350`.
-2. `MQTT-Monitor-Dashboard-RP2350-v1.0.0.uf2` auf das Laufwerk ziehen. Das Board
+2. `MQTT-Monitor-Dashboard-RP2350-v1.0.1.uf2` auf das Laufwerk ziehen. Das Board
    startet danach automatisch neu.
 3. Netzwerkkabel anstecken. Das Board bezieht per **DHCP** eine Adresse und meldet
    sich am Router als **`MQTTMON-xxxxxx`** (xxxxxx = letzte 3 Bytes der MAC).
@@ -35,6 +37,13 @@ automatisch ausgegeben wird.
 | grün | Broker läuft |
 | türkis | Broker läuft mit **Fallback-IP** (DHCP hat 30 s nicht geantwortet) |
 | amber Blitz | MQTT-Nachricht wurde verarbeitet |
+
+## Änderungen
+
+- **v1.0.1** – Fehlerbehebung: Clients wurden sporadisch kurz nach dem Verbinden fälschlich wegen
+  „Keepalive abgelaufen“ getrennt (Zeitunterlauf bei Zeitvergleichen). Gleiche Ursache konnte
+  Web-Antworten vorzeitig beenden. Regressionstest ergänzt.
+- **v1.0.0** – erste Version
 
 ## Weboberfläche
 
@@ -144,7 +153,7 @@ PC-Sockets nach, sodass die Firmware-Logik unverändert auf dem PC läuft:
 
 ```
 ./test/build_host.sh            # baut test/build/host_sim (mit Address-/UB-Sanitizer)
-python3 test/test_broker.py     # 44 Funktionstests (paho-mqtt, requests)
+python3 test/test_broker.py     # 45 Funktionstests (paho-mqtt, requests)
 ./test/build/host_sim 1883 8080 # manuell: Dashboard unter http://localhost:8080/
 ```
 

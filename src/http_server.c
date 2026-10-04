@@ -201,7 +201,7 @@ static void api_state(out_t *o, uint32_t since)
                FW_VERSION, status);
     out_json_str(o, err);
     out_str(o, ",\"uptime\":");
-    out_ts(o, started ? now - started : 0);
+    out_ts(o, started ? ms_since(started) : 0);
     out_str(o, ",\"now\":");
     out_ts(o, now);
     out_str(o, ",\"ip\":");
@@ -450,23 +450,23 @@ static void conn_poll(http_conn_t *c)
         }
         if (c->st == HS_READING) {
             conn_read(c);
-            if (c->st == HS_READING && now - c->since > HTTP_REQ_TIMEOUT_MS) {
+            if (c->st == HS_READING && ms_since(c->since) > HTTP_REQ_TIMEOUT_MS) {
                 nio_close(c->sn);
                 c->st = HS_IDLE;
             }
         }
-        if (c->st == HS_DONE && (nio_tx_drained(c->sn) || now - c->since > 2000)) {
+        if (c->st == HS_DONE && (nio_tx_drained(c->sn) || ms_since(c->since) > 2000)) {
             nio_disconnect(c->sn);
             c->st = HS_CLOSING;
             c->since = now;
-        } else if (c->st == HS_CLOSING && now - c->since > 2000) {
+        } else if (c->st == HS_CLOSING && ms_since(c->since) > 2000) {
             nio_close(c->sn);
             c->st = HS_IDLE;
         }
         break;
     case NIO_CLOSING:
         if (c->st != HS_CLOSING) { c->st = HS_CLOSING; c->since = now; }
-        if (now - c->since > 2000) { nio_close(c->sn); c->st = HS_IDLE; }
+        if (ms_since(c->since) > 2000) { nio_close(c->sn); c->st = HS_IDLE; }
         break;
     default:
         break;

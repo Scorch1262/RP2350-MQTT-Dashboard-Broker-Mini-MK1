@@ -168,6 +168,19 @@ def run_tests():
     check(len(s["log"]) <= 200, "Log-Ausgabe begrenzt")
     check(s["clients"] and all(c["id"] for c in s["clients"]), "Broker stabil nach Flut")
 
+    print("Dauerlast ohne Fehltrennungen")
+    seq = state()["log_seq"]
+    events = []
+    t0 = time.time()
+    while time.time() - t0 < 8:
+        for i in range(5):
+            pub.publish(f"home/last/{i}", "x" * 40, qos=i % 2)
+        st = state(seq)
+        seq = st["log_seq"]
+        events += [e for e in st["log"] if e["type"] == "disconnect"]
+        time.sleep(0.05)
+    check(not events, f"keine unerwarteten Trennungen unter Last ({len(events)})")
+
     print("Log leeren")
     ep = s["log_epoch"]
     requests.post(BASE + "/api/clear", timeout=3)

@@ -676,14 +676,14 @@ static void slot_poll(client_t *c)
             nio_ack_connect(c->sn);
         }
         if (c->state == CS_CLOSING) {
-            if (now - c->closing_since > 3000) { nio_close(c->sn); c->state = CS_IDLE; }
+            if (ms_since(c->closing_since) > 3000) { nio_close(c->sn); c->state = CS_IDLE; }
             break;
         }
         client_read(c);
-        if (c->state == CS_TCP && now - c->tcp_since > MQTT_CONNECT_TIMEOUT_MS) {
+        if (c->state == CS_TCP && ms_since(c->tcp_since) > MQTT_CONNECT_TIMEOUT_MS) {
             client_drop(c, false, true);
         } else if (c->state == CS_MQTT && c->keepalive &&
-                   now - c->last_rx > (uint64_t)c->keepalive * 1500u) {
+                   ms_since(c->last_rx) > (uint64_t)c->keepalive * 1500u) {
             client_drop(c, true, true); /* Keepalive abgelaufen -> Last Will */
         }
         break;
@@ -697,7 +697,7 @@ static void slot_poll(client_t *c)
             nio_disconnect(c->sn);
             c->state = CS_CLOSING;
             c->closing_since = now;
-        } else if (now - c->closing_since > 3000) {
+        } else if (ms_since(c->closing_since) > 3000) {
             nio_close(c->sn);
             c->state = CS_IDLE;
         }
@@ -705,7 +705,7 @@ static void slot_poll(client_t *c)
     case NIO_CLOSING:
         if (is_active(c)) client_lost(c, true);
         if (c->state == CS_IDLE) { c->state = CS_CLOSING; c->closing_since = now; }
-        if (now - c->closing_since > 3000) { nio_close(c->sn); c->state = CS_IDLE; }
+        if (ms_since(c->closing_since) > 3000) { nio_close(c->sn); c->state = CS_IDLE; }
         break;
     case NIO_OTHER:
     default:
@@ -802,7 +802,6 @@ void broker_write_clients_json(out_t *o, uint32_t idle_timeout_s)
         for (int j = i; j > 0 && list[j - 1]->connected_at > list[j]->connected_at; j--) {
             client_t *t = list[j]; list[j] = list[j - 1]; list[j - 1] = t;
         }
-    uint64_t now = now_ms();
     out_str(o, "[");
     for (int i = 0; i < n; i++) {
         client_t *c = list[i];
@@ -822,7 +821,7 @@ void broker_write_clients_json(out_t *o, uint32_t idle_timeout_s)
             if (k++) out_str(o, ",");
             out_json_str(o, c->subs[s].filter);
         }
-        bool idle = idle_timeout_s && (now - c->last_seen) > (uint64_t)idle_timeout_s * 1000u;
+        bool idle = idle_timeout_s && ms_since(c->last_seen) > (uint64_t)idle_timeout_s * 1000u;
         out_printf(o, "],\"msg_count\":%lu,\"keepalive\":%u,\"idle\":%s}",
                    (unsigned long)c->msg_count, c->keepalive, idle ? "true" : "false");
     }

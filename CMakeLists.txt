@@ -9,7 +9,7 @@ include(pico_sdk_import.cmake)
 project(mqtt_monitor_rp2350 C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 
-set(FW_VERSION "1.0.0")
+set(FW_VERSION "1.0.1")
 
 pico_sdk_init()
 
